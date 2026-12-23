@@ -21,6 +21,7 @@ namespace RallyMonarch
 
         [Header("References")]
         public RisingNetController risingNet;
+        public MagmaHazardController magmaHazards;
         public Transform shadowReticle;
         public TrailRenderer trail;
 
@@ -34,14 +35,19 @@ namespace RallyMonarch
         public bool LastHitWasPerfect { get; private set; }
         public bool BoomerangArmed { get; private set; }
         public bool BoomerangBonusActive { get; private set; }
+        public bool IsMoltenIgnited { get; private set; }
+        public bool IsVoidSmash { get; private set; }
 
         private float baseGravity = 11.6f;
         private float flightTime;
         private float curveSign = 1f;
         private float curvePhaseOffset;
         private bool portalRailsEnabled;
+        private bool gravityVortexEnabled;
+        private float gravityVortexStrength = 6.2f;
         private float portalCooldown;
         private float netCooldown;
+        private float hazardCooldown;
         private bool bouncedOnTargetSide;
         private float rallySpeedBonus;
 
@@ -85,6 +91,9 @@ namespace RallyMonarch
         public void ConfigureArenaRules(BossData boss)
         {
             portalRailsEnabled = boss != null && boss.portalSideRailsEnabled;
+            gravityVortexEnabled = boss != null && boss.gravityVortexEnabled;
+            gravityVortexStrength = boss != null ? boss.gravityVortexStrength : 6.2f;
+            if (magmaHazards != null) magmaHazards.ConfigureForBoss(boss);
         }
 
         public void SetBallType(BallTypeData data)
@@ -142,10 +151,13 @@ namespace RallyMonarch
             rallySpeedBonus = 0f;
             LastHitWasPerfect = false;
             BoomerangBonusActive = false;
+            IsMoltenIgnited = false;
+            IsVoidSmash = false;
             BoomerangArmed = CurrentBallType != null && CurrentBallType.triggersBoomerang;
             bouncedOnTargetSide = false;
             portalCooldown = 0f;
             netCooldown = 0.25f;
+            hazardCooldown = 0.35f;
             flightTime = 0f;
             curveSign = Random.value < 0.5f ? -1f : 1f;
             curvePhaseOffset = Random.Range(0f, Mathf.PI);
@@ -162,15 +174,18 @@ namespace RallyMonarch
             if (risingNet != null) risingNet.SetRallyActive(false);
         }
 
-        public void ReturnShot(Vector3 startPos, bool towardBoss, float targetX, float baseSpeed, bool isPerfect, bool spawnDecoys)
+        public void ReturnShot(Vector3 startPos, bool towardBoss, float targetX, float baseSpeed, bool isPerfect, bool spawnDecoys, bool moltenIgnite = false, bool voidSmash = false)
         {
             IsInPlay = true;
             IsHeldForServe = false;
             RallyCount++;
             LastHitWasPerfect = isPerfect;
+            IsMoltenIgnited = moltenIgnite;
+            IsVoidSmash = voidSmash;
             bouncedOnTargetSide = false;
             flightTime = 0f;
             netCooldown = 0.08f;
+            hazardCooldown = 0.08f;
             curveSign = Random.value < 0.5f ? -1f : 1f;
             curvePhaseOffset = Random.Range(0f, Mathf.PI * 0.5f);
 
@@ -180,8 +195,9 @@ namespace RallyMonarch
             rallySpeedBonus = Mathf.Min(RallyCount * 0.42f, 4.6f);
             float typeMult = CurrentBallType != null ? CurrentBallType.speedMultiplier : 1f;
             float perfectMult = isPerfect ? 1.24f : 1.0f;
-            float maxCap = 14.5f * (CurrentBallType != null ? CurrentBallType.maxSpeedMultiplier : 1f);
-            float finalSpeed = Mathf.Clamp((baseSpeed + rallySpeedBonus) * typeMult * perfectMult, 6.2f, maxCap);
+            float voidMult = voidSmash ? 1.22f : 1.0f;
+            float maxCap = (voidSmash ? 16.5f : 14.5f) * (CurrentBallType != null ? CurrentBallType.maxSpeedMultiplier : 1f);
+            float finalSpeed = Mathf.Clamp((baseSpeed + rallySpeedBonus) * typeMult * perfectMult * voidMult, 6.2f, maxCap);
 
             float landX = Mathf.Clamp(targetX, -TableHalfWidth + 0.24f, TableHalfWidth - 0.24f);
             float landZ = towardBoss ? Random.Range(1.35f, 2.05f) : Random.Range(-1.95f, -1.25f);
@@ -190,13 +206,15 @@ namespace RallyMonarch
             float arcLift = isPerfect ? 0.02f : 0.14f;
             LaunchBallistic(startPos, new Vector3(landX, TableSurfaceY + BallRadius, landZ), finalSpeed, arcLift);
 
-            // Escalate visual glow with rally heat
+            // Escalate visual glow with rally heat & paddle effects
             if (CurrentBallType != null)
             {
-                Color c = isPerfect
-                    ? Color.Lerp(CurrentBallType.GetColor(), Palette.GiltAccent, 0.45f)
-                    : CurrentBallType.GetColor();
-                float heat = CurrentBallType.emissiveIntensity + Mathf.Min(RallyCount * 0.14f, 0.9f) + (isPerfect ? 0.65f : 0f);
+                Color c = voidSmash
+                    ? Palette.VoidGlow
+                    : moltenIgnite
+                        ? Palette.MagmaGlow
+                        : (isPerfect ? Color.Lerp(CurrentBallType.GetColor(), Palette.GiltAccent, 0.45f) : CurrentBallType.GetColor());
+                float heat = CurrentBallType.emissiveIntensity + Mathf.Min(RallyCount * 0.14f, 0.9f) + (isPerfect ? 0.65f : 0f) + (moltenIgnite || voidSmash ? 0.75f : 0f);
                 ApplyBallVisuals(c, heat);
             }
 
@@ -259,7 +277,9 @@ namespace RallyMonarch
             float rallyBonus = Mathf.Min(RallyCount * 2.2f, 14f);
             float perfectMult = LastHitWasPerfect ? 1.45f : 1.0f;
             float boomerangMult = BoomerangBonusActive ? 1.35f : 1.0f;
-            return Mathf.Round((baseDamage + paddleDamageBonus + rallyBonus) * typeMult * perfectMult * boomerangMult);
+            float moltenMult = IsMoltenIgnited ? 1.28f : 1.0f;
+            float voidMult = IsVoidSmash ? 1.45f : 1.0f;
+            return Mathf.Round((baseDamage + paddleDamageBonus + rallyBonus) * typeMult * perfectMult * boomerangMult * moltenMult * voidMult);
         }
 
         public Vector3 PredictLandingAtZ(float targetZ)
@@ -285,6 +305,7 @@ namespace RallyMonarch
             flightTime += dt;
             if (portalCooldown > 0f) portalCooldown -= dt;
             if (netCooldown > 0f) netCooldown -= dt;
+            if (hazardCooldown > 0f) hazardCooldown -= dt;
 
             float g = baseGravity * (CurrentBallType != null ? CurrentBallType.gravityScale : 1f);
             Vector3 vel = Velocity;
@@ -298,8 +319,35 @@ namespace RallyMonarch
                 vel.x += curveAccel * dt;
             }
 
+            // Boss #4 Gravity Vortex: gentle orbital pull near center court bending trajectories into S-curves
+            if (gravityVortexEnabled && Mathf.Abs(transform.position.z) < 1.85f)
+            {
+                float vortexWave = Mathf.Sin(Time.time * 2.8f + transform.position.z * 1.4f);
+                vel.x += vortexWave * gravityVortexStrength * dt;
+            }
+
             Vector3 prevPos = transform.position;
             Vector3 nextPos = prevPos + vel * dt;
+
+            // Boss #3 Magma Pillar Hazard collision (shatter on Molten/Void strikes, else ricochet!)
+            if (magmaHazards != null && hazardCooldown <= 0f)
+            {
+                int hazResult = magmaHazards.CheckBallCollision(nextPos, IsMoltenIgnited || IsVoidSmash, out Vector3 hitPillar);
+                if (hazResult == 2)
+                {
+                    hazardCooldown = 0.25f;
+                    vel.z *= 1.12f;
+                    if (UIManager.Instance != null) UIManager.Instance.ShowCallout("MAGMA SHATTERED!", Palette.MagmaGlow);
+                }
+                else if (hazResult == 1)
+                {
+                    hazardCooldown = 0.28f;
+                    float deflectSign = (nextPos.x >= hitPillar.x) ? 1f : -1f;
+                    vel.x = deflectSign * Mathf.Clamp(Mathf.Abs(vel.x) + 3.4f, 3.2f, 6.2f);
+                    vel.y = Mathf.Max(vel.y, 2.4f);
+                    if (UIManager.Instance != null) UIManager.Instance.ShowCallout("MAGMA RICOCHET!", Palette.MagmaGlow);
+                }
+            }
 
             // Portal Side Rails (Boss #2): wrap left <-> right smoothly
             if (portalRailsEnabled && portalCooldown <= 0f && Mathf.Abs(nextPos.x) > TableHalfWidth)

@@ -16,12 +16,12 @@ MonoBehaviour:
   bossName: THE PRISM
   bossTitle: Architect of Mirages
   tableTwistLabel: 'TABLE TWIST: Portal Side Rails + Fake Decoy Volleys + Rising Net!'
-  maxHp: 130
-  moveSpeed: 2.95
-  reactionLag: 0.17
-  trackingError: 0.18
-  returnSpeedBase: 8.3
-  returnDamage: 20
+  maxHp: 125
+  moveSpeed: 2.85
+  reactionLag: 0.18
+  trackingError: 0.19
+  returnSpeedBase: 8.2
+  returnDamage: 19
   chargeShotChance: 0.34
   risingNetEnabled: 1
   netMinHeight: 0
@@ -30,6 +30,12 @@ MonoBehaviour:
   netReboundSpeedMultiplier: 1.38
   portalSideRailsEnabled: 1
   decoySplitChance: 0.36
+  magmaHazardsEnabled: 0
+  magmaSpawnInterval: 4.5
+  gravityVortexEnabled: 0
+  gravityVortexStrength: 0
+  arenaTiltEnabled: 0
+  arenaTiltAmplitude: 0
   ballPool:
   - {fileID: 11400000, guid: bcc4f092e8a9d014eacdc9d1f1fe867b, type: 2}
   - {fileID: 11400000, guid: 80d52553cba84a64da5f3626d5c3690c, type: 2}

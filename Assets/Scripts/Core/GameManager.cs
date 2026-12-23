@@ -68,6 +68,7 @@ namespace RallyMonarch
 
         private BallTypeData lastServedBall;
         private bool transitioning;
+        private Coroutine burnRoutine;
         private RunProgressData savedRecord = new RunProgressData();
 
         private void Awake()
@@ -209,6 +210,7 @@ namespace RallyMonarch
         {
             BossData boss = ActiveBoss;
             if (boss == null) return;
+            if (burnRoutine != null) { StopCoroutine(burnRoutine); burnRoutine = null; }
 
             BossMaxHp = boss.maxHp;
             BossHp = boss.maxHp;
@@ -220,7 +222,8 @@ namespace RallyMonarch
 
             if (UIManager.Instance != null)
             {
-                UIManager.Instance.RefreshBossHud(boss, BossHp, BossMaxHp, instant: true);
+                int total = bossRoster != null ? bossRoster.Length : 1;
+                UIManager.Instance.RefreshBossHud(boss, BossHp, BossMaxHp, instant: true, bossNumber: CurrentBossIndex + 1, totalBosses: total);
                 UIManager.Instance.RefreshPlayerHp(PlayerHp, playerMaxHp, instant: true);
                 UIManager.Instance.RefreshRallyHud(0, basePlayerDamage);
             }
@@ -271,8 +274,9 @@ namespace RallyMonarch
                 float paddleBonus = (playerPaddle != null && playerPaddle.EquippedPaddle != null)
                     ? playerPaddle.EquippedPaddle.damageBonus
                     : 0f;
+                bool applyBurn = ball != null && ball.IsMoltenIgnited;
                 float dmg = ball != null ? ball.ComputeCurrentDamage(basePlayerDamage, paddleBonus) : basePlayerDamage;
-                ApplyBossDamage(dmg, impactPos);
+                ApplyBossDamage(dmg, impactPos, applyBurn);
             }
             else
             {
@@ -283,7 +287,7 @@ namespace RallyMonarch
             }
         }
 
-        public void ApplyBossDamage(float damage, Vector3 impactPos)
+        public void ApplyBossDamage(float damage, Vector3 impactPos, bool igniteBurn = false)
         {
             if (State != GameState.Playing) return;
             BossHp = Mathf.Max(0f, BossHp - damage);
@@ -293,8 +297,9 @@ namespace RallyMonarch
             if (FeelManager.Instance != null) FeelManager.Instance.OnDamageImpact(impactPos, bossDamaged: true);
             if (UIManager.Instance != null)
             {
-                UIManager.Instance.RefreshBossHud(ActiveBoss, BossHp, BossMaxHp, instant: false);
-                UIManager.Instance.ShowCallout($"-{Mathf.RoundToInt(damage)} HP!", Palette.GiltAccent);
+                int total = bossRoster != null ? bossRoster.Length : 1;
+                UIManager.Instance.RefreshBossHud(ActiveBoss, BossHp, BossMaxHp, instant: false, bossNumber: CurrentBossIndex + 1, totalBosses: total);
+                UIManager.Instance.ShowCallout($"-{Mathf.RoundToInt(damage)} HP!", igniteBurn ? Palette.MagmaGlow : Palette.GiltAccent);
             }
 
             if (BossHp <= 0f)
@@ -303,11 +308,47 @@ namespace RallyMonarch
             }
             else
             {
+                if (igniteBurn)
+                {
+                    if (burnRoutine != null) StopCoroutine(burnRoutine);
+                    burnRoutine = StartCoroutine(BossBurnDotCoroutine());
+                }
                 // User's core twist: every time you damage a boss and it's their turn,
                 // the ball randomly shifts to another ball type from the boss's pool!
                 if (playerPaddle != null) playerPaddle.ResetForRound();
                 ServeNextBall(announceShift: true);
             }
+        }
+
+        private IEnumerator BossBurnDotCoroutine()
+        {
+            for (int tick = 0; tick < 3; tick++)
+            {
+                float wait = 0f;
+                while (wait < 1.25f)
+                {
+                    if (State == GameState.Playing) wait += Time.deltaTime;
+                    else if (State != GameState.Paused) { burnRoutine = null; yield break; }
+                    yield return null;
+                }
+                if (State != GameState.Playing || BossHp <= 0f) { burnRoutine = null; yield break; }
+
+                BossHp = Mathf.Max(0f, BossHp - 4f);
+                if (VfxManager.Instance != null && bossController != null)
+                    VfxManager.Instance.EmitBurst(bossController.characterAnchor.position + Vector3.up * 1.4f, Palette.MagmaGlow, 10, 1.0f, 0.9f);
+                if (UIManager.Instance != null)
+                {
+                    int total = bossRoster != null ? bossRoster.Length : 1;
+                    UIManager.Instance.RefreshBossHud(ActiveBoss, BossHp, BossMaxHp, instant: false, bossNumber: CurrentBossIndex + 1, totalBosses: total);
+                }
+                if (BossHp <= 0f)
+                {
+                    burnRoutine = null;
+                    OnBossDefeated();
+                    yield break;
+                }
+            }
+            burnRoutine = null;
         }
 
         public void ApplyPlayerDamage(float damage, Vector3 impactPos)
@@ -390,7 +431,7 @@ namespace RallyMonarch
             {
                 PaddleData loot = ActiveBoss != null ? ActiveBoss.rewardPaddle : null;
                 if (UIManager.Instance != null)
-                    UIManager.Instance.PopulateBossReward(ActiveBoss, loot, bossRewardHealAmount);
+                    UIManager.Instance.PopulateBossReward(ActiveBoss, loot, bossRewardHealAmount, nextBossNumber: CurrentBossIndex + 2, totalBosses: bossRoster.Length);
                 SetState(GameState.BossReward);
             }
             else

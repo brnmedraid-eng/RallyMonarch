@@ -34,6 +34,8 @@ namespace RallyMonarch
         public float AbilityCharge01 { get; private set; }
         public bool IsChronoSnapActive { get; private set; }
         public bool IsMirageSplitPrimed { get; private set; }
+        public bool IsMoltenPrimed { get; private set; }
+        public bool IsVoidSmashPrimed { get; private set; }
 
         private Vector3 targetPos;
         private Vector3 prevPos;
@@ -61,6 +63,8 @@ namespace RallyMonarch
             AbilityCharge01 = 0f;
             IsChronoSnapActive = false;
             IsMirageSplitPrimed = false;
+            IsMoltenPrimed = false;
+            IsVoidSmashPrimed = false;
             chronoTimer = 0f;
 
             if (FeelManager.Instance != null)
@@ -210,6 +214,32 @@ namespace RallyMonarch
                     UIManager.Instance.FlashScreen(Palette.PrismCyan, 0.22f, 0.18f);
                 }
             }
+            else if (EquippedPaddle.kind == PaddleKind.Anvil)
+            {
+                IsMoltenPrimed = true;
+                if (UIManager.Instance != null)
+                {
+                    UIManager.Instance.ShowCallout("MOLTEN SHATTER PRIMED!", Palette.MagmaGlow);
+                    UIManager.Instance.FlashScreen(Palette.MagmaGlow, 0.24f, 0.18f);
+                }
+            }
+            else if (EquippedPaddle.kind == PaddleKind.Eclipse)
+            {
+                IsVoidSmashPrimed = true;
+                if (ball != null && ball.IsInPlay && ball.HeadingToPlayer)
+                {
+                    // Instant Blink-Return right onto the incoming ball!
+                    Vector3 bp = ball.transform.position;
+                    targetPos = new Vector3(Mathf.Clamp(bp.x, minX, maxX), Mathf.Clamp(bp.y, minY, maxY), paddlePlaneZ);
+                    transform.position = targetPos;
+                    ExecutePlayerReturn(isPerfect: true);
+                }
+                else if (UIManager.Instance != null)
+                {
+                    UIManager.Instance.ShowCallout("VOID SMASH PRIMED!", Palette.VoidGlow);
+                    UIManager.Instance.FlashScreen(Palette.VoidGlow, 0.26f, 0.20f);
+                }
+            }
 
             if (UIManager.Instance != null)
                 UIManager.Instance.RefreshPaddleHud(EquippedPaddle, AbilityCharge01);
@@ -260,14 +290,20 @@ namespace RallyMonarch
             }
 
             bool spawnDecoys = IsMirageSplitPrimed;
+            bool moltenIgnite = IsMoltenPrimed || (EquippedPaddle != null && EquippedPaddle.kind == PaddleKind.Anvil && isPerfect);
+            bool voidSmash = IsVoidSmashPrimed;
             IsMirageSplitPrimed = false;
+            IsMoltenPrimed = false;
+            IsVoidSmashPrimed = false;
+            if (voidSmash) isPerfect = true;
 
             // Aim placement based on paddle X + mouse flick so sharp cross-court smashes beat the boss!
             float aimX = Mathf.Clamp(transform.position.x * 0.92f + paddleVelocity.x * 0.22f, -1.48f, 1.48f);
             float baseSpeed = (isPerfect ? 10.2f : 8.6f) + (EquippedPaddle != null ? EquippedPaddle.returnSpeedBonus : 0f);
             if (consumedChrono) baseSpeed += 2.2f;
+            if (voidSmash) baseSpeed += 2.6f;
 
-            ball.ReturnShot(transform.position + Vector3.forward * 0.18f, towardBoss: true, aimX, baseSpeed, isPerfect, spawnDecoys);
+            ball.ReturnShot(transform.position + Vector3.forward * 0.18f, towardBoss: true, aimX, baseSpeed, isPerfect, spawnDecoys, moltenIgnite, voidSmash);
 
             // Apply frost chill to player if returning a Frost ball without Perfect timing
             if (!isPerfect && ball.CurrentBallType != null && ball.CurrentBallType.frostDuration > 0f)
@@ -292,7 +328,14 @@ namespace RallyMonarch
                 if (AudioManager.Instance != null) AudioManager.Instance.PlayPerfectSmash();
                 if (FeelManager.Instance != null) FeelManager.Instance.OnPerfectSmash(ball.transform.position);
                 if (UIManager.Instance != null)
-                    UIManager.Instance.ShowCallout(consumedChrono ? "CHRONO SMASH!" : "PERFECT SMASH!", Palette.GiltAccent);
+                {
+                    string callout = voidSmash ? "ECLIPSE VOID SMASH!"
+                        : moltenIgnite ? "MOLTEN ANVIL SMASH!"
+                        : consumedChrono ? "CHRONO SMASH!"
+                        : "PERFECT SMASH!";
+                    Color col = voidSmash ? Palette.VoidGlow : moltenIgnite ? Palette.MagmaGlow : Palette.GiltAccent;
+                    UIManager.Instance.ShowCallout(callout, col);
+                }
             }
             else
             {

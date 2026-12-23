@@ -27,6 +27,8 @@ namespace RallyMonarch
         public static readonly Color BossVelvet       = FromHex("#2B1F3A"); // Plum-velvet obsidian cloak
         public static readonly Color BossBrass        = FromHex("#E5A93B"); // Burnished architectural brass
         public static readonly Color PrismCyan        = FromHex("#36B5B0"); // Verdigris mirror cyan
+        public static readonly Color MagmaGlow        = FromHex("#FF5E2B"); // Foundry molten ember
+        public static readonly Color VoidGlow         = FromHex("#8A5CF6"); // Celestial eclipse violet
 
         // Shadow, Ink & Lighting
         public static readonly Color InkMidnight      = FromHex("#0F1624"); // Outline & shadow ink (never pure black)

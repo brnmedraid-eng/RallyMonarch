@@ -6,7 +6,9 @@ namespace RallyMonarch
     {
         Plain,
         Pendulum,
-        Prism
+        Prism,
+        Anvil,
+        Eclipse
     }
 
     [CreateAssetMenu(fileName = "PaddleData", menuName = "RallyMonarch/Paddle Data")]

@@ -30,6 +30,12 @@ MonoBehaviour:
   netReboundSpeedMultiplier: 1.38
   portalSideRailsEnabled: 0
   decoySplitChance: 0
+  magmaHazardsEnabled: 0
+  magmaSpawnInterval: 4.5
+  gravityVortexEnabled: 0
+  gravityVortexStrength: 0
+  arenaTiltEnabled: 0
+  arenaTiltAmplitude: 0
   ballPool:
   - {fileID: 11400000, guid: bcc4f092e8a9d014eacdc9d1f1fe867b, type: 2}
   - {fileID: 11400000, guid: 80d52553cba84a64da5f3626d5c3690c, type: 2}

@@ -27,6 +27,12 @@ namespace RallyMonarch
         public float netReboundSpeedMultiplier = 1.38f;
         public bool portalSideRailsEnabled = false;
         [Range(0f, 1f)] public float decoySplitChance = 0f;
+        public bool magmaHazardsEnabled = false;
+        public float magmaSpawnInterval = 4.2f;
+        public bool gravityVortexEnabled = false;
+        public float gravityVortexStrength = 6.2f;
+        public bool arenaTiltEnabled = false;
+        public float arenaTiltAmplitude = 3.2f;
 
         [Header("Ball Pool & Loot")]
         public BallTypeData[] ballPool;

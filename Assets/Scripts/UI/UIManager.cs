@@ -170,11 +170,11 @@ namespace RallyMonarch
             }
         }
 
-        public void RefreshBossHud(BossData boss, float hp, float maxHp, bool instant)
+        public void RefreshBossHud(BossData boss, float hp, float maxHp, bool instant, int bossNumber = 1, int totalBosses = 4)
         {
             if (boss != null)
             {
-                if (bossNameText != null) bossNameText.text = $"{boss.bossName}  <size=70%><color=#A9B5C7>· {boss.bossTitle}</color></size>";
+                if (bossNameText != null) bossNameText.text = $"<size=72%><color=#E5A93B>[{bossNumber}/{totalBosses}]</color></size> {boss.bossName}  <size=68%><color=#A9B5C7>· {boss.bossTitle}</color></size>";
                 if (bossTwistText != null) bossTwistText.text = boss.tableTwistLabel;
             }
             if (bossHpValueText != null)
@@ -316,10 +316,12 @@ namespace RallyMonarch
             calloutRoutine = null;
         }
 
-        public void PopulateBossReward(BossData defeatedBoss, PaddleData rewardPaddle, float healAmount)
+        public void PopulateBossReward(BossData defeatedBoss, PaddleData rewardPaddle, float healAmount, int nextBossNumber = 2, int totalBosses = 4)
         {
             if (rewardTitleText != null)
                 rewardTitleText.text = defeatedBoss != null ? $"{defeatedBoss.bossName} FELL!" : "MONARCH DEFEATED!";
+
+            string nextLabel = nextBossNumber >= totalBosses ? "THE FINAL MONARCH" : $"BOSS {nextBossNumber} OF {totalBosses}";
 
             if (rewardBodyText != null && rewardPaddle != null)
             {
@@ -327,7 +329,14 @@ namespace RallyMonarch
                     $"CLAIMED PADDLE: <color=#F2B830>{rewardPaddle.displayName.ToUpperInvariant()}</color>\n" +
                     $"ABILITY: <b>{rewardPaddle.abilityName}</b>\n" +
                     $"{rewardPaddle.abilityDescription}\n\n" +
-                    $"<color=#3FB89A>+{Mathf.RoundToInt(healAmount)} HP RESTORED</color>  ·  PRESS CONTINUE TO FACE BOSS II";
+                    $"<color=#3FB89A>+{Mathf.RoundToInt(healAmount)} HP RESTORED</color>  ·  NEXT: {nextLabel}";
+            }
+
+            if (rewardContinueButton != null)
+            {
+                var btnTmp = rewardContinueButton.GetComponentInChildren<TextMeshProUGUI>();
+                if (btnTmp != null)
+                    btnTmp.text = nextBossNumber >= totalBosses ? "EQUIP PADDLE & FACE FINAL BOSS" : $"EQUIP PADDLE & FACE BOSS {nextBossNumber}";
             }
         }
 
