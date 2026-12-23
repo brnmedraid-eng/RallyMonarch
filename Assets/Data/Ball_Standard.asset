@@ -1,0 +1,29 @@
+%YAML 1.1
+%TAG !u! tag:unity3d.com,2011:
+--- !u!114 &11400000
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 0}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: 43cb729429d5fec4f9bcbb155dd7a5f9, type: 3}
+  m_Name: Ball_Standard
+  m_EditorClassIdentifier: Assembly-CSharp::RallyMonarch.BallTypeData
+  kind: 0
+  displayName: Ivory Standard
+  traitSummary: Balanced pace & clean arc
+  speedMultiplier: 1
+  maxSpeedMultiplier: 1
+  damageMultiplier: 1
+  gravityScale: 1
+  visualScale: 1
+  curveStrength: 0
+  curveFrequency: 3
+  triggersBoomerang: 0
+  frostSlowFactor: 1
+  frostDuration: 0
+  colorHex: '#F5EFE0'
+  emissiveIntensity: 0.25
