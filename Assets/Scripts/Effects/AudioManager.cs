@@ -19,7 +19,6 @@ namespace RallyMonarch
         private AudioClip clipPaddleHit;
         private AudioClip clipPerfectSmash;
         private AudioClip clipTableBounce;
-        private AudioClip clipNetClang;
         private AudioClip clipBallShift;
         private AudioClip clipDamage;
         private AudioClip clipAbility;
@@ -27,6 +26,13 @@ namespace RallyMonarch
         private AudioClip clipDefeatSting;
         private AudioClip clipUiClick;
         private AudioClip clipAmbientBed;
+        private AudioClip clipTimeStopEngage;
+        private AudioClip clipTimeStopRelease;
+        private AudioClip clipTimeRewind;
+        private AudioClip clipTimeSkip;
+        private AudioClip clipClockZoneTick;
+        private AudioClip clipClockZoneSweep;
+        private AudioClip clipPhaseTwoShift;
 
         private const int SampleRate = 44100;
         private bool isDucked;
@@ -116,11 +122,6 @@ namespace RallyMonarch
             PlayOneShot(clipTableBounce, heavy ? 0.85f : 0.55f, heavy ? 0.65f : Random.Range(0.94f, 1.08f));
         }
 
-        public void PlayNetClang()
-        {
-            PlayOneShot(clipNetClang, 0.88f, Random.Range(0.95f, 1.06f));
-        }
-
         public void PlayBallShift()
         {
             PlayOneShot(clipBallShift, 0.72f, Random.Range(0.96f, 1.04f));
@@ -149,6 +150,41 @@ namespace RallyMonarch
         public void PlayUiClick()
         {
             PlayOneShot(clipUiClick, 0.55f, Random.Range(0.95f, 1.05f));
+        }
+
+        public void PlayTimeStopEngage()
+        {
+            PlayOneShot(clipTimeStopEngage, 0.98f, 1.0f);
+        }
+
+        public void PlayTimeStopRelease()
+        {
+            PlayOneShot(clipTimeStopRelease, 0.88f, 1.0f);
+        }
+
+        public void PlayTimeRewind()
+        {
+            PlayOneShot(clipTimeRewind, 0.95f, 1.0f);
+        }
+
+        public void PlayTimeSkip()
+        {
+            PlayOneShot(clipTimeSkip, 0.96f, Random.Range(0.98f, 1.04f));
+        }
+
+        public void PlayClockZoneTick()
+        {
+            PlayOneShot(clipClockZoneTick, 0.82f, Random.Range(0.97f, 1.03f));
+        }
+
+        public void PlayClockZoneSweep()
+        {
+            PlayOneShot(clipClockZoneSweep, 0.88f, 1.0f);
+        }
+
+        public void PlayPhaseTwoShift()
+        {
+            PlayOneShot(clipPhaseTwoShift, 1.0f, 1.0f);
         }
 
         private void PlayOneShot(AudioClip clip, float scale, float pitch)
@@ -185,16 +221,6 @@ namespace RallyMonarch
                 float env = Mathf.Exp(-t * 52f);
                 float freq = Mathf.Lerp(1180f, 620f, t / dur);
                 return Mathf.Sin(2f * Mathf.PI * freq * t) * env * 0.85f;
-            });
-
-            // Metallic brass rising-net rebound clang
-            clipNetClang = BuildClip("SFX_NetClang", 0.28f, (t, dur) =>
-            {
-                float env = Mathf.Exp(-t * 12f);
-                float s1 = Mathf.Sin(2f * Mathf.PI * 612f * t);
-                float s2 = Mathf.Sin(2f * Mathf.PI * 1475f * t) * 0.55f;
-                float s3 = Mathf.Sin(2f * Mathf.PI * 2210f * t) * 0.30f;
-                return (s1 + s2 + s3) * 0.42f * env;
             });
 
             // Telegraphed ball-type morph shimmer (two-note upward sweep)
@@ -270,6 +296,94 @@ namespace RallyMonarch
 
             // Warm surreal manor hall ambient drone + gentle room tone (6s seamless loop)
             clipAmbientBed = BuildAmbientBed("AMB_ManorHall", 6.0f);
+
+            // --- TIMEKEEPER PROCEDURAL AUDIO SUITE ---
+
+            // Time Stop Engage: heavy chronostasis bass plunge + resonant clock-lock chime
+            clipTimeStopEngage = BuildClip("SFX_TimeStopEngage", 0.58f, (t, dur) =>
+            {
+                float u = t / dur;
+                float bassFreq = Mathf.Lerp(210f, 44f, Mathf.Pow(u, 0.55f));
+                float bass = Mathf.Sin(2f * Mathf.PI * bassFreq * t) * Mathf.Exp(-t * 3.8f) * 0.78f;
+                float lockBell = (Mathf.Sin(2f * Mathf.PI * 1046.5f * t) + 0.45f * Mathf.Sin(2f * Mathf.PI * 1567.98f * t)) * Mathf.Exp(-t * 9.5f) * 0.34f;
+                float tickSnap = Mathf.Sin(2f * Mathf.PI * 2600f * t) * Mathf.Exp(-t * 140f) * 0.40f;
+                return bass + lockBell + tickSnap;
+            });
+
+            // Time Stop Release: crisp coiled spring unlatch + upward shimmer
+            clipTimeStopRelease = BuildClip("SFX_TimeStopRelease", 0.28f, (t, dur) =>
+            {
+                float u = t / dur;
+                float freq = Mathf.Lerp(260f, 920f, u * u);
+                float env = Mathf.Sin(Mathf.PI * u) * Mathf.Exp(-t * 3.2f);
+                float click = Mathf.Sin(2f * Mathf.PI * 1950f * t) * Mathf.Exp(-t * 95f) * 0.45f;
+                return Mathf.Sin(2f * Mathf.PI * freq * t) * env * 0.65f + click;
+            });
+
+            // Time Rewind: rising reverse-tape clockwork whir + rapid backward escapement ticks
+            clipTimeRewind = BuildClip("SFX_TimeRewind", 0.42f, (t, dur) =>
+            {
+                float u = t / dur;
+                float sweepFreq = Mathf.Lerp(280f, 1340f, u * u);
+                float reverseEnv = Mathf.Pow(u, 0.7f) * (1f - Mathf.Pow(u, 6f));
+                float whir = (Mathf.Sin(2f * Mathf.PI * sweepFreq * t) * 0.55f +
+                              Mathf.Sin(2f * Mathf.PI * sweepFreq * 1.5f * t) * 0.25f) * reverseEnv;
+                // 6 crisp backward escapement ticks accelerating
+                float tickPulse = Mathf.Pow(Mathf.Max(0f, Mathf.Sin(2f * Mathf.PI * (9f + u * 16f) * t)), 12f);
+                float ticks = tickPulse * Mathf.Sin(2f * Mathf.PI * 2100f * t) * 0.42f;
+                return whir + ticks;
+            });
+
+            // Time Skip: razor temporal glass-cut snap + bright metallic reappear chime
+            clipTimeSkip = BuildClip("SFX_TimeSkip", 0.30f, (t, dur) =>
+            {
+                float cut = Mathf.Sin(2f * Mathf.PI * Mathf.Lerp(3200f, 480f, t / 0.06f) * t) * Mathf.Exp(-t * 70f) * 0.72f;
+                float ring = (Mathf.Sin(2f * Mathf.PI * 1318.5f * t) * 0.50f +
+                              Mathf.Sin(2f * Mathf.PI * 1975.5f * t) * 0.35f +
+                              Mathf.Sin(2f * Mathf.PI * 2637.0f * t) * 0.20f) * Mathf.Exp(-t * 13f);
+                return cut + ring * 0.62f;
+            });
+
+            // Phase 1 Arena Zone Flip: crisp grandfather-clock double tick-tock
+            clipClockZoneTick = BuildClip("SFX_ClockZoneTick", 0.22f, (t, dur) =>
+            {
+                float s = 0f;
+                // Tick at 0.00s
+                if (t < 0.09f)
+                {
+                    float e1 = Mathf.Exp(-t * 68f);
+                    s += (Mathf.Sin(2f * Mathf.PI * 1480f * t) * 0.65f + Mathf.Sin(2f * Mathf.PI * 680f * t) * 0.35f) * e1;
+                }
+                // Tock at 0.095s
+                float t2 = t - 0.095f;
+                if (t2 >= 0f && t2 < 0.12f)
+                {
+                    float e2 = Mathf.Exp(-t2 * 52f);
+                    s += (Mathf.Sin(2f * Mathf.PI * 1120f * t2) * 0.65f + Mathf.Sin(2f * Mathf.PI * 520f * t2) * 0.35f) * e2;
+                }
+                return s * 0.85f;
+            });
+
+            // Phase 2 Arena 3-Second Clockwise Rotation: sweeping brass gear ratchet + resonant tick chord
+            clipClockZoneSweep = BuildClip("SFX_ClockZoneSweep", 0.36f, (t, dur) =>
+            {
+                float u = t / dur;
+                float ratchet = Mathf.Pow(Mathf.Max(0f, Mathf.Sin(2f * Mathf.PI * 18f * t)), 10f) * Mathf.Sin(2f * Mathf.PI * 1650f * t) * (1f - u) * 0.45f;
+                float chime = (Mathf.Sin(2f * Mathf.PI * 587.33f * t) * 0.45f +
+                               Mathf.Sin(2f * Mathf.PI * 880.0f * t) * 0.35f) * Mathf.Exp(-t * 8.5f);
+                return ratchet + chime * 0.72f;
+            });
+
+            // Phase 2 Boss Transition: monumental cathedral clock-tower bell toll + golden overtone
+            clipPhaseTwoShift = BuildClip("SFX_PhaseTwoShift", 0.95f, (t, dur) =>
+            {
+                float env = Mathf.Exp(-t * 3.1f);
+                float b1 = Mathf.Sin(2f * Mathf.PI * 146.83f * t) * 0.55f; // D3 bell fundamental
+                float b2 = Mathf.Sin(2f * Mathf.PI * 293.66f * t) * 0.35f; // D4
+                float b3 = Mathf.Sin(2f * Mathf.PI * 440.00f * t) * 0.22f; // A4
+                float strike = Mathf.Sin(2f * Mathf.PI * 1174.6f * t) * Mathf.Exp(-t * 28f) * 0.38f;
+                return (b1 + b2 + b3) * env + strike;
+            });
         }
 
         private AudioClip BuildClip(string clipName, float duration, System.Func<float, float, float> generator)

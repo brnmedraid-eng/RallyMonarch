@@ -1,0 +1,43 @@
+%YAML 1.1
+%TAG !u! tag:unity3d.com,2011:
+--- !u!114 &11400000
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 0}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: b15bb5963415a6e4c908b330024b2923, type: 3}
+  m_Name: Boss_01_Timekeeper
+  m_EditorClassIdentifier: Assembly-CSharp::RallyMonarch.BossData
+  bossIndex: 0
+  bossName: THE TIMEKEEPER
+  bossTitle: Sovereign of the Fractured Hour
+  tableTwistLabel: "4 TIME ZONES (+0.75x / -0.25x) \xB7 STOP & REWIND"
+  maxHp: 450
+  moveSpeed: 8.35
+  reactionLag: 0.05
+  trackingError: 0.08
+  maxTrackX: 2.45
+  returnSpeedBase: 11.6
+  returnDamage: 18
+  bossPaddleHitRadius: 0.56
+  bossPerfectGuardSlowMultiplier: 0.78
+  bossPerfectTrackingPenalty: 0.14
+  isTimekeeperBoss: 1
+  phaseTwoMoveSpeedBonus: 0.65
+  bossTimeStopScale: 0.36
+  timekeeperMoveCooldownP1: 2.6
+  timekeeperMoveCooldownP1Min: 2.2
+  timekeeperMoveCooldownP1Max: 4.6
+  timekeeperMoveCooldownP2: 1.73
+  enableRallySpeedRamp: 0
+  rallySpeedStep: 0
+  rallySpeedMaxBonus: 0
+  signatureBall: {fileID: 11400000, guid: 5041c34be4c5f0d4b88c7b4638333de5, type: 2}
+  bossPaddle: {fileID: 11400000, guid: f316855bb0675ac47bb5963665915630, type: 2}
+  rewardPaddle: {fileID: 11400000, guid: f316855bb0675ac47bb5963665915630, type: 2}
+  bossModelPrefab: {fileID: 3698564436580776651, guid: 35d58cefc1510114eb16bd3eaf9c88ee, type: 3}
+  accentHex: '#E5A93B'

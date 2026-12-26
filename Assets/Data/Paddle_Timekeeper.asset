@@ -1,0 +1,38 @@
+%YAML 1.1
+%TAG !u! tag:unity3d.com,2011:
+--- !u!114 &11400000
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 0}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: 5a7135269b9672c4eab62624b83d5843, type: 3}
+  m_Name: Paddle_Timekeeper
+  m_EditorClassIdentifier: Assembly-CSharp::RallyMonarch.PaddleData
+  kind: 5
+  displayName: The Timekeeper
+  hasAbility: 1
+  abilityName: Chrono Moveset
+  abilityDescription: 'Horological Kit: Time Stop (freeze boss) and Time Rewind (redirect angle).'
+  chargeHitsRequired: 3
+  damageBonus: 5
+  hitRadiusBonus: 0.08
+  returnSpeedBonus: 0.8
+  abilityDuration: 1.65
+  abilityTimeScale: 0.34
+  abilityBonusSpeed: 2.2
+  perfectChargeGain: 1.5
+  normalChargeGain: 1
+  usesThreeMoveKit: 1
+  slot1Name: Time Stop
+  slot1Cooldown: 8
+  slot2Name: Time Rewind
+  slot2Cooldown: 7
+  slot3Name: 
+  slot3Cooldown: 6.5
+  perfectHitCooldownRefund: 1.25
+  modelPrefab: {fileID: 8686180007757697824, guid: e4b463275e8833a4699b132f50edcd04, type: 3}
+  accentHex: '#F2B830'

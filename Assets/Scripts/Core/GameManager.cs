@@ -1,6 +1,6 @@
 using System;
 using System.Collections;
-using System.Threading.Tasks;
+using System.Collections.Generic;
 using UnityEngine;
 using UnityEngine.InputSystem;
 using UnityEngine.SceneManagement;
@@ -10,6 +10,7 @@ namespace RallyMonarch
     public enum GameState
     {
         Title,
+        PreFightLoadout,
         Playing,
         Paused,
         BossReward,
@@ -27,7 +28,7 @@ namespace RallyMonarch
 
     /// <summary>
     /// Single owner of RallyMonarch's run state, Boss Rush progression, HP combat,
-    /// per-damage random ball switching, paddle reward claiming, and Cloud/Local save.
+    /// persistent unlocked Paddle & Ball collections, Pre-Fight Loadout flow, and Cloud/Local save.
     /// </summary>
     public class GameManager : MonoBehaviour
     {
@@ -37,18 +38,18 @@ namespace RallyMonarch
         public BallController ball;
         public PlayerPaddleController playerPaddle;
         public BossController bossController;
-        public RisingNetController risingNet;
         public ArenaController arena;
 
         [Header("Content Roster")]
         public PaddleData starterPaddle;
+        public BallTypeData starterBall;
         public BossData[] bossRoster;
         public BallTypeData fallbackBall;
 
         [Header("Balance Tunables")]
         public float playerMaxHp = 100f;
         public float basePlayerDamage = 20f;
-        public float bossRewardHealAmount = 40f;
+        public float bossRewardHealAmount = 100f;
 
         // Live Run State
         public GameState State { get; private set; } = GameState.Title;
@@ -66,9 +67,13 @@ namespace RallyMonarch
         public int PerfectHitsThisRun { get; private set; }
         public float RunElapsedSeconds { get; private set; }
 
-        private BallTypeData lastServedBall;
+        // Persistent run loadout collections (never discard previously collected gear)
+        public List<PaddleData> UnlockedPaddles { get; } = new List<PaddleData>();
+        public List<BallTypeData> UnlockedBalls { get; } = new List<BallTypeData>();
+        public PaddleData SelectedPlayerPaddle { get; private set; }
+        public BallTypeData SelectedPlayerBall { get; private set; }
+
         private bool transitioning;
-        private Coroutine burnRoutine;
         private RunProgressData savedRecord = new RunProgressData();
 
         private void Awake()
@@ -79,7 +84,9 @@ namespace RallyMonarch
                 return;
             }
             Instance = this;
-            Time.timeScale = 1f;
+            if (TimekeeperScreenEffects.Instance == null && GetComponent<TimekeeperScreenEffects>() == null)
+                gameObject.AddComponent<TimekeeperScreenEffects>();
+            RestoreTimeScaleSafe();
         }
 
         private void Start()
@@ -100,12 +107,50 @@ namespace RallyMonarch
             HandleGlobalInput();
         }
 
+        private void RestoreTimeScaleSafe()
+        {
+            if (FeelManager.Instance != null)
+                FeelManager.Instance.RestoreTimeScale();
+            else
+                Time.timeScale = 1f;
+        }
+
+        private void SetPausedTimeScaleSafe(bool paused)
+        {
+            if (FeelManager.Instance != null)
+                FeelManager.Instance.SetPaused(paused);
+            else
+                Time.timeScale = paused ? 0f : 1f;
+        }
+
+        private BallTypeData GetStarterBall()
+        {
+            return starterBall != null ? starterBall : fallbackBall;
+        }
+
+        private float GetEquippedPaddleDamageBonus()
+        {
+            if (playerPaddle != null && playerPaddle.EquippedPaddle != null)
+                return playerPaddle.EquippedPaddle.damageBonus;
+            return SelectedPlayerPaddle != null ? SelectedPlayerPaddle.damageBonus : 0f;
+        }
+
+        private float ComputeServeDisplayDamage()
+        {
+            float paddleBonus = GetEquippedPaddleDamageBonus();
+            BallTypeData playerBall = SelectedPlayerBall != null ? SelectedPlayerBall : GetStarterBall();
+            if (ball != null)
+                return ball.ComputeCurrentDamage(basePlayerDamage, paddleBonus, playerBall);
+
+            float mult = playerBall != null ? playerBall.damageMultiplier : 1f;
+            return Mathf.Round((basePlayerDamage + paddleBonus) * mult);
+        }
+
         private void HandleGlobalInput()
         {
             if (transitioning) return;
 
             Keyboard kb = Keyboard.current;
-            Mouse mouse = Mouse.current;
 
             if (State == GameState.Title)
             {
@@ -113,6 +158,13 @@ namespace RallyMonarch
                 if (keyStart)
                 {
                     StartNewRun();
+                }
+            }
+            else if (State == GameState.PreFightLoadout)
+            {
+                if (kb != null && (kb.enterKey.wasPressedThisFrame || kb.spaceKey.wasPressedThisFrame))
+                {
+                    ConfirmLoadoutAndStartFight();
                 }
             }
             else if (State == GameState.Playing || State == GameState.Paused)
@@ -148,21 +200,19 @@ namespace RallyMonarch
 
         public void EnterTitleState()
         {
-            Time.timeScale = 1f;
-            if (FeelManager.Instance != null) FeelManager.Instance.RestoreTimeScale();
+            RestoreTimeScaleSafe();
             if (AudioManager.Instance != null) AudioManager.Instance.SetPausedDuck(false);
             if (ball != null)
             {
-                ball.ClearAllDecoys();
                 ball.HoldAt(new Vector3(0f, 1.38f, 0f));
             }
             if (bossController != null)
             {
                 bossController.StopServe();
+                bossController.ClearBossTimeEffects();
                 if (bossRoster != null && bossRoster.Length > 0)
                 {
                     bossController.LoadBoss(bossRoster[0]);
-                    if (risingNet != null) risingNet.ConfigureForBoss(bossRoster[0]);
                     if (arena != null) arena.ApplyBossAtmosphere(bossRoster[0]);
                 }
             }
@@ -179,8 +229,7 @@ namespace RallyMonarch
             if (AudioManager.Instance != null) AudioManager.Instance.PlayUiClick();
             StartCoroutine(TransitionRoutine(() =>
             {
-                Time.timeScale = 1f;
-                if (FeelManager.Instance != null) FeelManager.Instance.RestoreTimeScale();
+                RestoreTimeScaleSafe();
                 if (AudioManager.Instance != null) AudioManager.Instance.SetPausedDuck(false);
 
                 CurrentBossIndex = 0;
@@ -189,20 +238,136 @@ namespace RallyMonarch
                 PerfectHitsThisRun = 0;
                 RunElapsedSeconds = 0f;
                 PlayerHp = playerMaxHp;
-                lastServedBall = null;
 
-                // First fight ALWAYS begins with the Plain Starter Paddle (no abilities!)
-                if (playerPaddle != null && starterPaddle != null)
+                // Initialize persistent run collections with Starter Paddle & Starter Ball
+                UnlockedPaddles.Clear();
+                if (starterPaddle != null) UnlockedPaddles.Add(starterPaddle);
+
+                UnlockedBalls.Clear();
+                BallTypeData baseBall = GetStarterBall();
+                if (baseBall != null) UnlockedBalls.Add(baseBall);
+
+                SelectedPlayerPaddle = starterPaddle;
+                SelectedPlayerBall = baseBall;
+
+                OpenPreFightLoadoutInternal();
+            }));
+        }
+
+        private void OpenPreFightLoadoutInternal()
+        {
+            RestoreTimeScaleSafe();
+
+            if (bossController != null)
+            {
+                bossController.StopServe();
+                bossController.ClearBossTimeEffects();
+                if (ActiveBoss != null) bossController.LoadBoss(ActiveBoss);
+            }
+            if (ActiveBoss != null)
+            {
+                if (arena != null)
                 {
-                    playerPaddle.EquipPaddle(starterPaddle);
-                    playerPaddle.ResetForRound();
+                    arena.ApplyBossAtmosphere(ActiveBoss);
+                    arena.SetCameraMode(titleMode: true);
                 }
+            }
+            if (playerPaddle != null && SelectedPlayerPaddle != null)
+            {
+                playerPaddle.EquipPaddle(SelectedPlayerPaddle);
+                playerPaddle.ResetForRound(resetCharge: true);
+            }
+            if (ball != null)
+            {
+                ball.SetMatchBalls(SelectedPlayerBall, ActiveBoss != null ? ActiveBoss.GetSignatureBall(fallbackBall) : fallbackBall);
+                ball.HoldAt(new Vector3(0f, 1.38f, 0f));
+            }
 
+            if (UIManager.Instance != null)
+            {
+                int total = bossRoster != null ? bossRoster.Length : 1;
+                UIManager.Instance.PopulatePreFightLoadout(
+                    ActiveBoss,
+                    CurrentBossIndex + 1,
+                    total,
+                    UnlockedPaddles,
+                    UnlockedBalls,
+                    SelectedPlayerPaddle,
+                    SelectedPlayerBall
+                );
+            }
+
+            SetState(GameState.PreFightLoadout);
+        }
+
+        public void SelectPlayerPaddle(PaddleData paddle)
+        {
+            if (paddle == null || !UnlockedPaddles.Contains(paddle)) return;
+            SelectedPlayerPaddle = paddle;
+            if (AudioManager.Instance != null) AudioManager.Instance.PlayUiClick();
+
+            if (playerPaddle != null)
+                playerPaddle.EquipPaddle(SelectedPlayerPaddle);
+
+            if (State == GameState.PreFightLoadout && UIManager.Instance != null)
+            {
+                int total = bossRoster != null ? bossRoster.Length : 1;
+                UIManager.Instance.PopulatePreFightLoadout(
+                    ActiveBoss,
+                    CurrentBossIndex + 1,
+                    total,
+                    UnlockedPaddles,
+                    UnlockedBalls,
+                    SelectedPlayerPaddle,
+                    SelectedPlayerBall
+                );
+            }
+        }
+
+        public void SelectPlayerBall(BallTypeData ballData)
+        {
+            if (ballData == null || !UnlockedBalls.Contains(ballData)) return;
+            SelectedPlayerBall = ballData;
+            if (AudioManager.Instance != null) AudioManager.Instance.PlayUiClick();
+
+            if (ball != null)
+                ball.SetMatchBalls(SelectedPlayerBall, ActiveBoss != null ? ActiveBoss.GetSignatureBall(fallbackBall) : fallbackBall);
+
+            if (State == GameState.PreFightLoadout && UIManager.Instance != null)
+            {
+                int total = bossRoster != null ? bossRoster.Length : 1;
+                UIManager.Instance.PopulatePreFightLoadout(
+                    ActiveBoss,
+                    CurrentBossIndex + 1,
+                    total,
+                    UnlockedPaddles,
+                    UnlockedBalls,
+                    SelectedPlayerPaddle,
+                    SelectedPlayerBall
+                );
+            }
+        }
+
+        public void ConfirmLoadoutAndStartFight()
+        {
+            if (State != GameState.PreFightLoadout || transitioning) return;
+            if (AudioManager.Instance != null) AudioManager.Instance.PlayUiClick();
+
+            StartCoroutine(TransitionRoutine(() =>
+            {
+                RestoreTimeScaleSafe();
+                if (AudioManager.Instance != null) AudioManager.Instance.SetPausedDuck(false);
                 if (arena != null) arena.SetCameraMode(titleMode: false);
+
+                if (playerPaddle != null && SelectedPlayerPaddle != null)
+                {
+                    playerPaddle.EquipPaddle(SelectedPlayerPaddle);
+                    playerPaddle.ResetForRound(resetCharge: true);
+                }
 
                 SetupCurrentBoss();
                 SetState(GameState.Playing);
-                ServeNextBall(announceShift: false);
+                ServeNextBall(announceBossBall: true);
             }));
         }
 
@@ -210,22 +375,31 @@ namespace RallyMonarch
         {
             BossData boss = ActiveBoss;
             if (boss == null) return;
-            if (burnRoutine != null) { StopCoroutine(burnRoutine); burnRoutine = null; }
 
+            PlayerHp = playerMaxHp;
             BossMaxHp = boss.maxHp;
             BossHp = boss.maxHp;
 
+            BallTypeData playerBall = SelectedPlayerBall != null ? SelectedPlayerBall : GetStarterBall();
+            BallTypeData bossBall = boss.GetSignatureBall(fallbackBall);
+
             if (bossController != null) bossController.LoadBoss(boss);
-            if (risingNet != null) risingNet.ConfigureForBoss(boss);
-            if (ball != null) ball.ConfigureArenaRules(boss);
+            if (ball != null)
+            {
+                ball.ConfigureArenaRules(boss);
+                ball.SetMatchBalls(playerBall, bossBall);
+                ball.ResetSnapCooldownsForMatch();
+            }
             if (arena != null) arena.ApplyBossAtmosphere(boss);
+            if (playerPaddle != null) playerPaddle.ResetForRound(resetCharge: true);
 
             if (UIManager.Instance != null)
             {
                 int total = bossRoster != null ? bossRoster.Length : 1;
                 UIManager.Instance.RefreshBossHud(boss, BossHp, BossMaxHp, instant: true, bossNumber: CurrentBossIndex + 1, totalBosses: total);
                 UIManager.Instance.RefreshPlayerHp(PlayerHp, playerMaxHp, instant: true);
-                UIManager.Instance.RefreshRallyHud(0, basePlayerDamage);
+                UIManager.Instance.RefreshBallHud(bossBall, playerBall);
+                UIManager.Instance.RefreshRallyHud(0, ComputeServeDisplayDamage());
             }
         }
 
@@ -238,7 +412,7 @@ namespace RallyMonarch
                     AudioManager.Instance.PlayUiClick();
                     AudioManager.Instance.SetPausedDuck(true);
                 }
-                Time.timeScale = 0f;
+                SetPausedTimeScaleSafe(true);
                 SetState(GameState.Paused);
             }
             else if (State == GameState.Paused)
@@ -248,7 +422,7 @@ namespace RallyMonarch
                     AudioManager.Instance.PlayUiClick();
                     AudioManager.Instance.SetPausedDuck(false);
                 }
-                Time.timeScale = 1f;
+                SetPausedTimeScaleSafe(false);
                 SetState(GameState.Playing);
             }
         }
@@ -260,46 +434,52 @@ namespace RallyMonarch
 
         /// <summary>
         /// Called by BallController whenever a point ends. Scoring deals HP damage!
-        /// Every time the player damages a boss, the boss switches to a random new ball type on their serve.
         /// </summary>
         public void OnPointScored(bool playerScored, Vector3 impactPos)
         {
             if (State != GameState.Playing) return;
+            if (bossController != null) bossController.ClearBossTimeEffects();
 
             if (ball != null && ball.RallyCount > BestRallyThisRun)
                 BestRallyThisRun = ball.RallyCount;
 
             if (playerScored)
             {
-                float paddleBonus = (playerPaddle != null && playerPaddle.EquippedPaddle != null)
-                    ? playerPaddle.EquippedPaddle.damageBonus
-                    : 0f;
-                bool applyBurn = ball != null && ball.IsMoltenIgnited;
-                float dmg = ball != null ? ball.ComputeCurrentDamage(basePlayerDamage, paddleBonus) : basePlayerDamage;
-                ApplyBossDamage(dmg, impactPos, applyBurn);
+                float paddleBonus = GetEquippedPaddleDamageBonus();
+                float dmg = ball != null
+                    ? ball.ComputeCurrentDamage(basePlayerDamage, paddleBonus)
+                    : ComputeServeDisplayDamage();
+                ApplyBossDamage(dmg, impactPos);
             }
             else
             {
                 float bossDmg = ActiveBoss != null ? ActiveBoss.returnDamage : 20f;
-                if (ball != null && ball.CurrentBallType != null)
-                    bossDmg = Mathf.Round(bossDmg * Mathf.Lerp(1f, ball.CurrentBallType.damageMultiplier, 0.5f));
+                BallTypeData bossBall = ball != null && ball.BossBallType != null
+                    ? ball.BossBallType
+                    : (ActiveBoss != null ? ActiveBoss.GetSignatureBall(fallbackBall) : null);
+                if (bossBall != null)
+                    bossDmg = Mathf.Round(bossDmg * Mathf.Lerp(1f, bossBall.damageMultiplier, 0.5f));
                 ApplyPlayerDamage(bossDmg, impactPos);
             }
         }
 
-        public void ApplyBossDamage(float damage, Vector3 impactPos, bool igniteBurn = false)
+        public void ApplyBossDamage(float damage, Vector3 impactPos)
         {
             if (State != GameState.Playing) return;
             BossHp = Mathf.Max(0f, BossHp - damage);
 
-            if (bossController != null) bossController.TriggerDamageRecoil();
+            if (bossController != null)
+            {
+                bossController.TriggerDamageRecoil();
+                bossController.OnBossHpChanged(BossHp, BossMaxHp);
+            }
             if (AudioManager.Instance != null) AudioManager.Instance.PlayDamage(playerDamaged: false);
             if (FeelManager.Instance != null) FeelManager.Instance.OnDamageImpact(impactPos, bossDamaged: true);
             if (UIManager.Instance != null)
             {
                 int total = bossRoster != null ? bossRoster.Length : 1;
                 UIManager.Instance.RefreshBossHud(ActiveBoss, BossHp, BossMaxHp, instant: false, bossNumber: CurrentBossIndex + 1, totalBosses: total);
-                UIManager.Instance.ShowCallout($"-{Mathf.RoundToInt(damage)} HP!", igniteBurn ? Palette.MagmaGlow : Palette.GiltAccent);
+                UIManager.Instance.ShowCallout($"-{Mathf.RoundToInt(damage)} HP!", Palette.GiltAccent);
             }
 
             if (BossHp <= 0f)
@@ -308,47 +488,9 @@ namespace RallyMonarch
             }
             else
             {
-                if (igniteBurn)
-                {
-                    if (burnRoutine != null) StopCoroutine(burnRoutine);
-                    burnRoutine = StartCoroutine(BossBurnDotCoroutine());
-                }
-                // User's core twist: every time you damage a boss and it's their turn,
-                // the ball randomly shifts to another ball type from the boss's pool!
-                if (playerPaddle != null) playerPaddle.ResetForRound();
-                ServeNextBall(announceShift: true);
+                if (playerPaddle != null) playerPaddle.ResetForRound(resetCharge: false);
+                ServeNextBall(announceBossBall: false);
             }
-        }
-
-        private IEnumerator BossBurnDotCoroutine()
-        {
-            for (int tick = 0; tick < 3; tick++)
-            {
-                float wait = 0f;
-                while (wait < 1.25f)
-                {
-                    if (State == GameState.Playing) wait += Time.deltaTime;
-                    else if (State != GameState.Paused) { burnRoutine = null; yield break; }
-                    yield return null;
-                }
-                if (State != GameState.Playing || BossHp <= 0f) { burnRoutine = null; yield break; }
-
-                BossHp = Mathf.Max(0f, BossHp - 4f);
-                if (VfxManager.Instance != null && bossController != null)
-                    VfxManager.Instance.EmitBurst(bossController.characterAnchor.position + Vector3.up * 1.4f, Palette.MagmaGlow, 10, 1.0f, 0.9f);
-                if (UIManager.Instance != null)
-                {
-                    int total = bossRoster != null ? bossRoster.Length : 1;
-                    UIManager.Instance.RefreshBossHud(ActiveBoss, BossHp, BossMaxHp, instant: false, bossNumber: CurrentBossIndex + 1, totalBosses: total);
-                }
-                if (BossHp <= 0f)
-                {
-                    burnRoutine = null;
-                    OnBossDefeated();
-                    yield break;
-                }
-            }
-            burnRoutine = null;
         }
 
         public void ApplyPlayerDamage(float damage, Vector3 impactPos)
@@ -370,68 +512,67 @@ namespace RallyMonarch
             }
             else
             {
-                if (playerPaddle != null) playerPaddle.ResetForRound();
-                ServeNextBall(announceShift: false);
+                if (playerPaddle != null) playerPaddle.ResetForRound(resetCharge: false);
+                ServeNextBall(announceBossBall: false);
             }
         }
 
-        private void ServeNextBall(bool announceShift)
+        private void ServeNextBall(bool announceBossBall)
         {
-            BallTypeData chosen = PickNextBall(announceShift);
-            lastServedBall = chosen;
+            BallTypeData playerBall = SelectedPlayerBall != null ? SelectedPlayerBall : GetStarterBall();
+            BallTypeData bossBall = ActiveBoss != null ? ActiveBoss.GetSignatureBall(fallbackBall) : fallbackBall;
+
+            if (ball != null)
+                ball.SetMatchBalls(playerBall, bossBall);
+
             if (UIManager.Instance != null)
-                UIManager.Instance.RefreshRallyHud(0, basePlayerDamage);
-            if (bossController != null)
-                bossController.BeginTelegraphedServe(chosen, announceShift);
-        }
-
-        private BallTypeData PickNextBall(bool randomizeForBossDamage)
-        {
-            BossData boss = ActiveBoss;
-            if (boss == null || boss.ballPool == null || boss.ballPool.Length == 0)
-                return fallbackBall;
-
-            // Start every new boss fight with the first pool ball (Standard) so players read the table twist first
-            if (!randomizeForBossDamage && lastServedBall == null)
-                return boss.ballPool[0];
-
-            if (!randomizeForBossDamage && lastServedBall != null)
-                return lastServedBall;
-
-            // Pick a random ball from the pool, avoiding repeating the same one twice when pool has > 1
-            if (boss.ballPool.Length == 1)
-                return boss.ballPool[0];
-
-            for (int tries = 0; tries < 6; tries++)
             {
-                BallTypeData candidate = boss.ballPool[UnityEngine.Random.Range(0, boss.ballPool.Length)];
-                if (candidate != null && candidate != lastServedBall)
-                    return candidate;
+                UIManager.Instance.RefreshBallHud(bossBall, playerBall);
+                UIManager.Instance.RefreshRallyHud(0, ComputeServeDisplayDamage());
             }
-            return boss.ballPool[0];
+
+            if (bossController != null)
+                bossController.BeginTelegraphedServe(bossBall, announceBossBall);
         }
 
         private void OnBossDefeated()
         {
             BossesDefeated++;
+
             if (ball != null)
             {
-                ball.ClearAllDecoys();
                 ball.HoldAt(new Vector3(0f, 1.4f, 0f));
             }
-            if (bossController != null) bossController.StopServe();
-            if (FeelManager.Instance != null) FeelManager.Instance.RestoreTimeScale();
+            if (bossController != null)
+            {
+                bossController.StopServe();
+                bossController.ClearBossTimeEffects();
+            }
+            if (playerPaddle != null) playerPaddle.ClearAllMoveStates();
+            RestoreTimeScaleSafe();
             if (AudioManager.Instance != null) AudioManager.Instance.PlayVictorySting();
             if (VfxManager.Instance != null) VfxManager.Instance.EmitMilestoneConfetti(new Vector3(0f, 1.5f, 1.2f), 46);
+
+            // Unlock defeated boss's Paddle AND Signature Ball into persistent run collections
+            PaddleData lootPaddle = ActiveBoss != null ? ActiveBoss.rewardPaddle : null;
+            BallTypeData lootBall = ActiveBoss != null ? ActiveBoss.GetSignatureBall(null) : null;
+
+            if (lootPaddle != null && !UnlockedPaddles.Contains(lootPaddle))
+                UnlockedPaddles.Add(lootPaddle);
+            if (lootBall != null && !UnlockedBalls.Contains(lootBall))
+                UnlockedBalls.Add(lootBall);
+
+            // Pre-select newly earned gear for convenience (player can switch freely in Pre-Fight Loadout!)
+            if (lootPaddle != null) SelectedPlayerPaddle = lootPaddle;
+            if (lootBall != null) SelectedPlayerBall = lootBall;
 
             SaveProgressAsync();
 
             bool hasMoreBosses = bossRoster != null && (CurrentBossIndex + 1) < bossRoster.Length;
             if (hasMoreBosses)
             {
-                PaddleData loot = ActiveBoss != null ? ActiveBoss.rewardPaddle : null;
                 if (UIManager.Instance != null)
-                    UIManager.Instance.PopulateBossReward(ActiveBoss, loot, bossRewardHealAmount, nextBossNumber: CurrentBossIndex + 2, totalBosses: bossRoster.Length);
+                    UIManager.Instance.PopulateBossReward(ActiveBoss, lootPaddle, lootBall, bossRewardHealAmount, nextBossNumber: CurrentBossIndex + 2, totalBosses: bossRoster.Length);
                 SetState(GameState.BossReward);
             }
             else
@@ -445,31 +586,24 @@ namespace RallyMonarch
             if (State != GameState.BossReward || transitioning) return;
             if (AudioManager.Instance != null) AudioManager.Instance.PlayUiClick();
 
-            PaddleData reward = ActiveBoss != null ? ActiveBoss.rewardPaddle : null;
             StartCoroutine(TransitionRoutine(() =>
             {
                 CurrentBossIndex++;
-                PlayerHp = Mathf.Min(playerMaxHp, PlayerHp + bossRewardHealAmount);
-                lastServedBall = null;
-
-                if (playerPaddle != null && reward != null)
-                {
-                    playerPaddle.EquipPaddle(reward);
-                    playerPaddle.ResetForRound();
-                }
-
-                SetupCurrentBoss();
-                SetState(GameState.Playing);
-                ServeNextBall(announceShift: false);
+                PlayerHp = playerMaxHp;
+                OpenPreFightLoadoutInternal();
             }));
         }
 
         public void TriggerWin()
         {
             if (State == GameState.Won) return;
-            if (ball != null) ball.ClearAllDecoys();
-            if (bossController != null) bossController.StopServe();
-            if (FeelManager.Instance != null) FeelManager.Instance.RestoreTimeScale();
+            if (bossController != null)
+            {
+                bossController.StopServe();
+                bossController.ClearBossTimeEffects();
+            }
+            if (playerPaddle != null) playerPaddle.ClearAllMoveStates();
+            RestoreTimeScaleSafe();
             if (AudioManager.Instance != null) AudioManager.Instance.PlayVictorySting();
             if (VfxManager.Instance != null) VfxManager.Instance.EmitMilestoneConfetti(new Vector3(0f, 1.8f, 0f), 50);
 
@@ -482,9 +616,13 @@ namespace RallyMonarch
         public void TriggerLose()
         {
             if (State == GameState.Lost) return;
-            if (ball != null) ball.ClearAllDecoys();
-            if (bossController != null) bossController.StopServe();
-            if (FeelManager.Instance != null) FeelManager.Instance.RestoreTimeScale();
+            if (bossController != null)
+            {
+                bossController.StopServe();
+                bossController.ClearBossTimeEffects();
+            }
+            if (playerPaddle != null) playerPaddle.ClearAllMoveStates();
+            RestoreTimeScaleSafe();
             if (AudioManager.Instance != null) AudioManager.Instance.PlayDefeatSting();
 
             SaveProgressAsync();
@@ -499,8 +637,7 @@ namespace RallyMonarch
             if (AudioManager.Instance != null) AudioManager.Instance.PlayUiClick();
             StartCoroutine(TransitionRoutine(() =>
             {
-                Time.timeScale = 1f;
-                if (FeelManager.Instance != null) FeelManager.Instance.RestoreTimeScale();
+                RestoreTimeScaleSafe();
                 Scene active = SceneManager.GetActiveScene();
                 SceneManager.LoadScene(active.buildIndex >= 0 ? active.buildIndex : 0);
             }));

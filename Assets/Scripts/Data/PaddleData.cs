@@ -4,11 +4,8 @@ namespace RallyMonarch
 {
     public enum PaddleKind
     {
-        Plain,
-        Pendulum,
-        Prism,
-        Anvil,
-        Eclipse
+        Plain = 0,
+        Timekeeper = 5
     }
 
     [CreateAssetMenu(fileName = "PaddleData", menuName = "RallyMonarch/Paddle Data")]
@@ -25,6 +22,23 @@ namespace RallyMonarch
         public float damageBonus = 0f;
         public float hitRadiusBonus = 0f;
         public float returnSpeedBonus = 0f;
+
+        [Header("Ability Tuning")]
+        public float abilityDuration = 1.65f;
+        public float abilityTimeScale = 0.34f;
+        public float abilityBonusSpeed = 2.2f;
+        public float perfectChargeGain = 1.5f;
+        public float normalChargeGain = 1.0f;
+
+        [Header("Boss Moveset Kit")]
+        public bool usesThreeMoveKit = false;
+        public string slot1Name = "Time Stop";
+        public float slot1Cooldown = 8.0f;
+        public string slot2Name = "Time Rewind";
+        public float slot2Cooldown = 7.0f;
+        public string slot3Name = "";
+        public float slot3Cooldown = 6.5f;
+        public float perfectHitCooldownRefund = 1.25f;
 
         [Header("Visuals")]
         public GameObject modelPrefab;

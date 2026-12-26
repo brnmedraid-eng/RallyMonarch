@@ -15,6 +15,20 @@ namespace RallyMonarch
         private ParticleSystem ambientMotes;
         private Material particleMat;
 
+        // Pre-warmed pooled VFX rigs (ZERO runtime CreatePrimitive / new Material / Destroy during combat!)
+        private GameObject starFlashRoot;
+        private Transform starSpikeV;
+        private Transform starSpikeH;
+        private Transform starRing;
+        private Material starCoreMat;
+        private Material starRingMat;
+        private Coroutine starFlashRoutine;
+
+        private const int RewindEchoPoolSize = 10;
+        private readonly GameObject[] rewindEchoPool = new GameObject[RewindEchoPoolSize];
+        private Material rewindEchoMat;
+        private int rewindEchoCursor;
+
         private void Awake()
         {
             if (Instance != null && Instance != this)
@@ -24,6 +38,14 @@ namespace RallyMonarch
             }
             Instance = this;
             InitializeSystems();
+        }
+
+        private void OnDestroy()
+        {
+            if (particleMat != null) Destroy(particleMat);
+            if (starCoreMat != null) Destroy(starCoreMat);
+            if (starRingMat != null) Destroy(starRingMat);
+            if (rewindEchoMat != null) Destroy(rewindEchoMat);
         }
 
         private void InitializeSystems()
@@ -37,6 +59,60 @@ namespace RallyMonarch
             burstSystem = CreatePooledBurstSystem("VFX_BurstPool");
             confettiSystem = CreateConfettiSystem("VFX_MilestoneConfetti");
             ambientMotes = CreateAmbientMotes("VFX_ManorDustMotes");
+            InitializePooledSnapAndRewindVfx();
+        }
+
+        private void InitializePooledSnapAndRewindVfx()
+        {
+            Shader unlit = Shader.Find("Universal Render Pipeline/Unlit");
+            if (unlit == null) unlit = Shader.Find("Sprites/Default");
+
+            starCoreMat = new Material(unlit) { name = "Mat_PooledSnapCore", color = Palette.WindowGlow };
+            starRingMat = new Material(unlit) { name = "Mat_PooledSnapRing", color = Palette.GiltAccent };
+
+            starFlashRoot = new GameObject("VFX_PooledTimeSkipFlash");
+            starFlashRoot.transform.SetParent(transform, false);
+
+            GameObject sv = GameObject.CreatePrimitive(PrimitiveType.Cube);
+            Destroy(sv.GetComponent<Collider>());
+            sv.transform.SetParent(starFlashRoot.transform, false);
+            var svRend = sv.GetComponent<Renderer>();
+            svRend.sharedMaterial = starCoreMat;
+            svRend.shadowCastingMode = UnityEngine.Rendering.ShadowCastingMode.Off;
+            starSpikeV = sv.transform;
+
+            GameObject sh = GameObject.CreatePrimitive(PrimitiveType.Cube);
+            Destroy(sh.GetComponent<Collider>());
+            sh.transform.SetParent(starFlashRoot.transform, false);
+            var shRend = sh.GetComponent<Renderer>();
+            shRend.sharedMaterial = starCoreMat;
+            shRend.shadowCastingMode = UnityEngine.Rendering.ShadowCastingMode.Off;
+            starSpikeH = sh.transform;
+
+            GameObject sr = GameObject.CreatePrimitive(PrimitiveType.Cylinder);
+            Destroy(sr.GetComponent<Collider>());
+            sr.transform.SetParent(starFlashRoot.transform, false);
+            sr.transform.localPosition = new Vector3(0f, 0f, 0.14f);
+            sr.transform.localRotation = Quaternion.Euler(90f, 0f, 0f);
+            var srRend = sr.GetComponent<Renderer>();
+            srRend.sharedMaterial = starRingMat;
+            srRend.shadowCastingMode = UnityEngine.Rendering.ShadowCastingMode.Off;
+            starRing = sr.transform;
+            starFlashRoot.SetActive(false);
+
+            rewindEchoMat = new Material(unlit) { name = "Mat_PooledRewindEcho", color = Palette.FromHex("#FF8A2B") };
+            for (int i = 0; i < RewindEchoPoolSize; i++)
+            {
+                GameObject echo = GameObject.CreatePrimitive(PrimitiveType.Sphere);
+                echo.name = $"VFX_PooledRewindEcho_{i}";
+                Destroy(echo.GetComponent<Collider>());
+                echo.transform.SetParent(transform, false);
+                var rend = echo.GetComponent<Renderer>();
+                rend.sharedMaterial = rewindEchoMat;
+                rend.shadowCastingMode = UnityEngine.Rendering.ShadowCastingMode.Off;
+                echo.SetActive(false);
+                rewindEchoPool[i] = echo;
+            }
         }
 
         private Texture2D CreateDiamondSparkTexture()
@@ -222,5 +298,112 @@ namespace RallyMonarch
 
         public int GetActiveBurstParticleCount() => burstSystem != null ? burstSystem.particleCount : 0;
         public int GetActiveConfettiParticleCount() => confettiSystem != null ? confettiSystem.particleCount : 0;
+
+        /// <summary>
+        /// Shattering pale gold & cyan clock-glass shards where the ball vanishes during Time Skip.
+        /// </summary>
+        public void EmitTimeSkipVanish(Vector3 worldPos)
+        {
+            EmitBurst(worldPos, Palette.GiltAccent, 14, 0.85f, 0.95f);
+            EmitBurst(worldPos, Palette.FrostIce, 10, 0.65f, 0.80f);
+        }
+
+        /// <summary>
+        /// Razor-sharp 4-point ULTRAKILL-style golden-white diamond star-flash + expanding clock-tick ring
+        /// right where the ball snaps forward along its timeline!
+        /// </summary>
+        public void EmitTimeSkipReappear(Vector3 worldPos)
+        {
+            EmitBurst(worldPos, Palette.WindowGlow, 18, 1.55f, 1.20f);
+            EmitBurst(worldPos, Palette.GiltAccent, 14, 1.25f, 1.05f);
+            PlayPooledStarFlash(worldPos, Palette.WindowGlow, Palette.GiltAccent);
+        }
+
+        /// <summary>
+        /// Warm amber-orange shatter + fiery clock-ring flash when Chronos Orb snaps BACK to a past node and redirects cross-court!
+        /// </summary>
+        public void EmitBackSnapVanish(Vector3 worldPos)
+        {
+            Color rewindOrange = Palette.FromHex("#FF8A2B");
+            EmitBurst(worldPos, rewindOrange, 14, 0.90f, 0.95f);
+            EmitBurst(worldPos, Palette.GiltAccent, 8, 0.65f, 0.78f);
+        }
+
+        public void EmitBackSnapFlash(Vector3 worldPos)
+        {
+            Color rewindOrange = Palette.FromHex("#FF8A2B");
+            Color brightCore = Palette.FromHex("#FFE0A3");
+            EmitBurst(worldPos, rewindOrange, 22, 1.60f, 1.25f);
+            EmitBurst(worldPos, brightCore, 12, 1.20f, 1.00f);
+            PlayPooledStarFlash(worldPos, brightCore, rewindOrange);
+        }
+
+        /// <summary>
+        /// Warm amber-orange glowing echo spawned from a zero-alloc object pool along the ball's reverse path during Time Rewind.
+        /// </summary>
+        public void EmitRewindAfterimage(Vector3 worldPos)
+        {
+            Color rewindOrange = Palette.FromHex("#FF8A2B");
+            EmitBurst(worldPos, rewindOrange, 4, 0.35f, 0.72f);
+
+            GameObject echo = rewindEchoPool[rewindEchoCursor];
+            rewindEchoCursor = (rewindEchoCursor + 1) % RewindEchoPoolSize;
+            if (echo != null)
+                StartCoroutine(PooledRewindEchoCoroutine(echo, worldPos));
+        }
+
+        private void PlayPooledStarFlash(Vector3 worldPos, Color coreCol, Color ringCol)
+        {
+            if (starFlashRoot == null) return;
+            if (starFlashRoutine != null) StopCoroutine(starFlashRoutine);
+            starFlashRoutine = StartCoroutine(PooledStarFlashCoroutine(worldPos, coreCol, ringCol));
+        }
+
+        private System.Collections.IEnumerator PooledStarFlashCoroutine(Vector3 worldPos, Color coreCol, Color ringCol)
+        {
+            starFlashRoot.transform.position = worldPos;
+            if (starCoreMat != null) starCoreMat.color = coreCol;
+            if (starRingMat != null) starRingMat.color = ringCol;
+            starFlashRoot.SetActive(true);
+
+            float elapsed = 0f;
+            const float dur = 0.20f;
+            while (elapsed < dur)
+            {
+                elapsed += Time.unscaledDeltaTime;
+                float u = Mathf.Clamp01(elapsed / dur);
+                float pop = Mathf.Sin(u * Mathf.PI);
+                float shrink = 1f - u;
+
+                starSpikeV.localScale = new Vector3(0.045f * shrink, Mathf.Lerp(0.35f, 1.45f, pop), 0.035f * shrink);
+                starSpikeH.localScale = new Vector3(Mathf.Lerp(0.30f, 1.20f, pop), 0.045f * shrink, 0.035f * shrink);
+                float rScale = Mathf.Lerp(0.28f, 1.15f, u);
+                starRing.localScale = new Vector3(rScale, 0.006f * shrink, rScale);
+
+                yield return null;
+            }
+
+            starFlashRoot.SetActive(false);
+            starFlashRoutine = null;
+        }
+
+        private System.Collections.IEnumerator PooledRewindEchoCoroutine(GameObject echo, Vector3 worldPos)
+        {
+            echo.transform.position = worldPos;
+            echo.transform.localScale = Vector3.one * 0.19f;
+            echo.SetActive(true);
+
+            float elapsed = 0f;
+            const float dur = 0.22f;
+            while (elapsed < dur)
+            {
+                elapsed += Time.unscaledDeltaTime;
+                float shrink = Mathf.Clamp01(1f - elapsed / dur);
+                echo.transform.localScale = Vector3.one * (0.19f * shrink);
+                yield return null;
+            }
+
+            echo.SetActive(false);
+        }
     }
 }

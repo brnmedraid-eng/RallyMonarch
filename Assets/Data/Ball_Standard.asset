@@ -20,10 +20,15 @@ MonoBehaviour:
   damageMultiplier: 1
   gravityScale: 1
   visualScale: 1
-  curveStrength: 0
-  curveFrequency: 3
-  triggersBoomerang: 0
-  frostSlowFactor: 1
-  frostDuration: 0
+  baseMinSpeed: 8.5
+  baseMaxSpeed: 26
+  rallyDamagePerHit: 1
+  maxRallyDamageBonus: 5
+  perfectDamageMultiplier: 1.35
+  isTimelineSnapBall: 0
+  timelineGhostCount: 10
+  snapCooldownMin: 4
+  snapCooldownMax: 5
+  customModelPrefab: {fileID: 0}
   colorHex: '#F5EFE0'
   emissiveIntensity: 0.25

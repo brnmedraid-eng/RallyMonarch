@@ -4,11 +4,8 @@ namespace RallyMonarch
 {
     public enum BallKind
     {
-        Standard,
-        Curvy,
-        Heavy,
-        Boomerang,
-        Frost
+        Standard = 0,
+        Timekeeper = 5
     }
 
     [CreateAssetMenu(fileName = "BallType", menuName = "RallyMonarch/Ball Type Data")]
@@ -24,13 +21,22 @@ namespace RallyMonarch
         public float damageMultiplier = 1.0f;
         public float gravityScale = 1.0f;
         public float visualScale = 1.0f;
+        public float baseMinSpeed = 8.5f;
+        public float baseMaxSpeed = 26.0f;
+        public float minBounceVerticalVelocity = 4.25f;
+        public float maxBounceVerticalVelocity = 5.75f;
 
-        [Header("Special Behavior")]
-        public float curveStrength = 0f;
-        public float curveFrequency = 3.2f;
-        public bool triggersBoomerang = false;
-        public float frostSlowFactor = 1.0f;
-        public float frostDuration = 0f;
+        [Header("Damage Modifiers")]
+        public float rallyDamagePerHit = 2.0f;
+        public float maxRallyDamageBonus = 12f;
+        public float perfectDamageMultiplier = 1.40f;
+
+        [Header("Chronos Orb Timeline Snap")]
+        public bool isTimelineSnapBall = false;
+        [Range(8, 10)] public int timelineGhostCount = 10;
+        public float snapCooldownMin = 4.0f;
+        public float snapCooldownMax = 5.0f;
+        public GameObject customModelPrefab;
 
         [Header("Palette")]
         public string colorHex = "#F5EFE0";

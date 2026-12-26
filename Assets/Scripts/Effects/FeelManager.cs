@@ -5,8 +5,9 @@ using Unity.Cinemachine;
 namespace RallyMonarch
 {
     /// <summary>
-    /// Centralized impact feel manager: hit-stop (unscaled time), Cinemachine Impulse screenshake,
-    /// and brief screen accent flashes so effects never fight each other.
+    /// Centralized impact feel & Time.timeScale owner:
+    /// coordinates Pause, Hit-Stop, Player ability slow-mo, and Boss time-slow cleanly
+    /// so unpausing or ending hit-stop always restores the active gameplay time scale.
     /// </summary>
     public class FeelManager : MonoBehaviour
     {
@@ -15,13 +16,37 @@ namespace RallyMonarch
         [Header("Tunables")]
         public float perfectHitStopSeconds = 0.055f;
         public float damageHitStopSeconds = 0.070f;
+        public float hitStopTimeScale = 0.05f;
         public float lightShakeForce = 0.12f;
         public float heavyShakeForce = 0.38f;
 
         private CinemachineImpulseSource impulseSource;
         private Coroutine hitStopRoutine;
-        private float baseTimeScale = 1f;
-        private bool isTimeSlowedByAbility;
+
+        private bool isPaused;
+        private bool isHitStopActive;
+        private bool isAbilitySlowActive;
+        private float abilityTimeScale = 1f;
+        private bool isBossTimeSlowActive;
+        private float bossTimeScale = 1f;
+
+        public bool IsPaused => isPaused;
+        public bool IsAbilitySlowActive => isAbilitySlowActive;
+        public bool IsBossTimeSlowActive => isBossTimeSlowActive;
+
+        public float ActiveGameplayTimeScale
+        {
+            get
+            {
+                if (isAbilitySlowActive && isBossTimeSlowActive)
+                    return Mathf.Min(abilityTimeScale, bossTimeScale);
+                if (isAbilitySlowActive)
+                    return abilityTimeScale;
+                if (isBossTimeSlowActive)
+                    return bossTimeScale;
+                return 1f;
+            }
+        }
 
         private void Awake()
         {
@@ -42,14 +67,41 @@ namespace RallyMonarch
             impulseSource.DefaultVelocity = new Vector3(0.35f, -0.55f, -0.25f);
         }
 
+        public void SetPaused(bool paused)
+        {
+            isPaused = paused;
+            ApplyEffectiveTimeScale();
+        }
+
         public void SetAbilityTimeScale(bool active, float scale = 0.32f)
         {
-            isTimeSlowedByAbility = active;
-            baseTimeScale = active ? scale : 1f;
-            if (GameManager.Instance != null && GameManager.Instance.State == GameState.Playing && hitStopRoutine == null)
+            isAbilitySlowActive = active;
+            abilityTimeScale = active ? Mathf.Clamp(scale, 0.05f, 1f) : 1f;
+            ApplyEffectiveTimeScale();
+        }
+
+        public void SetBossTimeScale(bool active, float scale = 0.35f)
+        {
+            isBossTimeSlowActive = active;
+            bossTimeScale = active ? Mathf.Clamp(scale, 0.05f, 1f) : 1f;
+            ApplyEffectiveTimeScale();
+        }
+
+        public void ApplyEffectiveTimeScale()
+        {
+            if (isPaused)
             {
-                Time.timeScale = baseTimeScale;
+                Time.timeScale = 0f;
+                return;
             }
+
+            if (isHitStopActive)
+            {
+                Time.timeScale = Mathf.Clamp(hitStopTimeScale, 0.01f, 1f);
+                return;
+            }
+
+            Time.timeScale = ActiveGameplayTimeScale;
         }
 
         public void TriggerShake(float force)
@@ -61,7 +113,7 @@ namespace RallyMonarch
 
         public void TriggerHitStop(float unscaledDuration)
         {
-            if (GameManager.Instance != null && GameManager.Instance.State == GameState.Paused)
+            if (isPaused || (GameManager.Instance != null && GameManager.Instance.State == GameState.Paused))
                 return;
             if (hitStopRoutine != null) StopCoroutine(hitStopRoutine);
             hitStopRoutine = StartCoroutine(HitStopCoroutine(unscaledDuration));
@@ -95,25 +147,31 @@ namespace RallyMonarch
                 StopCoroutine(hitStopRoutine);
                 hitStopRoutine = null;
             }
-            isTimeSlowedByAbility = false;
-            baseTimeScale = 1f;
+            isHitStopActive = false;
+            isAbilitySlowActive = false;
+            abilityTimeScale = 1f;
+            isBossTimeSlowActive = false;
+            bossTimeScale = 1f;
+            isPaused = false;
             Time.timeScale = 1f;
         }
 
         private IEnumerator HitStopCoroutine(float duration)
         {
-            Time.timeScale = 0.05f;
+            isHitStopActive = true;
+            ApplyEffectiveTimeScale();
+
             float elapsed = 0f;
             while (elapsed < duration)
             {
-                elapsed += Time.unscaledDeltaTime;
+                if (!isPaused)
+                    elapsed += Time.unscaledDeltaTime;
                 yield return null;
             }
+
+            isHitStopActive = false;
             hitStopRoutine = null;
-            if (GameManager.Instance == null || GameManager.Instance.State != GameState.Paused)
-            {
-                Time.timeScale = isTimeSlowedByAbility ? baseTimeScale : 1f;
-            }
+            ApplyEffectiveTimeScale();
         }
     }
 }

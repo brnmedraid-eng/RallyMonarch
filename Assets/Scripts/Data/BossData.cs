@@ -6,36 +6,38 @@ namespace RallyMonarch
     public class BossData : ScriptableObject
     {
         public int bossIndex = 0;
-        public string bossName = "THE ARBITER";
-        public string bossTitle = "Steward of the Rising Net";
-        public string tableTwistLabel = "RISING NET — Hits rebound faster!";
-        public float maxHp = 100f;
+        public string bossName = "THE TIMEKEEPER";
+        public string bossTitle = "Sovereign of the Fractured Hour";
+        public string tableTwistLabel = "4 TIME ZONES (+0.75x / -0.25x) · STOP & REWIND";
+        public float maxHp = 450f;
 
         [Header("AI Tuning")]
-        public float moveSpeed = 3.9f;
-        public float reactionLag = 0.14f;
-        public float trackingError = 0.16f;
-        public float returnSpeedBase = 7.8f;
+        public float moveSpeed = 8.35f;
+        public float reactionLag = 0.05f;
+        public float trackingError = 0.08f;
+        public float maxTrackX = 2.45f;
+        public float returnSpeedBase = 11.6f;
         public float returnDamage = 18f;
-        [Range(0f, 1f)] public float chargeShotChance = 0.25f;
+        public float bossPaddleHitRadius = 0.56f;
+        public float bossPerfectGuardSlowMultiplier = 0.78f;
+        public float bossPerfectTrackingPenalty = 0.14f;
 
-        [Header("Table Twists")]
-        public bool risingNetEnabled = true;
-        public float netMinHeight = 0.0f;
-        public float netMaxHeight = 0.42f;
-        public float netCycleSpeed = 1.05f;
-        public float netReboundSpeedMultiplier = 1.38f;
-        public bool portalSideRailsEnabled = false;
-        [Range(0f, 1f)] public float decoySplitChance = 0f;
-        public bool magmaHazardsEnabled = false;
-        public float magmaSpawnInterval = 4.2f;
-        public bool gravityVortexEnabled = false;
-        public float gravityVortexStrength = 6.2f;
-        public bool arenaTiltEnabled = false;
-        public float arenaTiltAmplitude = 3.2f;
+        [Header("Timekeeper Boss Tuning")]
+        public bool isTimekeeperBoss = false;
+        public float phaseTwoMoveSpeedBonus = 0.65f;
+        public float bossTimeStopScale = 0.36f;
+        public float timekeeperMoveCooldownP1 = 2.6f;
+        public float timekeeperMoveCooldownP1Min = 2.2f;
+        public float timekeeperMoveCooldownP1Max = 4.6f;
+        public float timekeeperMoveCooldownP2 = 1.73f;
 
-        [Header("Ball Pool & Loot")]
-        public BallTypeData[] ballPool;
+        [Header("Speed & Rally Rules")]
+        public bool enableRallySpeedRamp = false;
+        public float rallySpeedStep = 0f;
+        public float rallySpeedMaxBonus = 0f;
+
+        [Header("Signature Ball & Loot")]
+        public BallTypeData signatureBall;
         public PaddleData bossPaddle;
         public PaddleData rewardPaddle;
 
@@ -44,5 +46,10 @@ namespace RallyMonarch
         public string accentHex = "#E5A93B";
 
         public Color GetAccentColor() => Palette.FromHex(accentHex);
+
+        public BallTypeData GetSignatureBall(BallTypeData fallback = null)
+        {
+            return signatureBall != null ? signatureBall : fallback;
+        }
     }
 }
